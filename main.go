@@ -27,6 +27,11 @@ func main() {
 	runner := NewEPG2XMLRunner(paths, logs)
 	sched := NewScheduler(cm, runner, logs)
 
+	if v := runner.Version(); v != "" {
+		log.Printf("using %s", v)
+		logs.Append("using " + v)
+	}
+
 	if err := runner.EnsureProgramConfExists(); err != nil {
 		log.Printf("warn: epg2xml init: %v", err)
 	}

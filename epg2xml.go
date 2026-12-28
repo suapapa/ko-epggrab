@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -55,6 +56,14 @@ type EPG2XMLRunner struct {
 
 func NewEPG2XMLRunner(paths Paths, logger *LogBuffer) *EPG2XMLRunner {
 	return &EPG2XMLRunner{paths: paths, logger: logger}
+}
+
+func (r *EPG2XMLRunner) Version() string {
+	out, err := exec.Command("epg2xml", "--version").CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func (r *EPG2XMLRunner) EnsureProgramConfExists() error {

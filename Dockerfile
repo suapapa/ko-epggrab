@@ -24,10 +24,12 @@ ENV EPG2XML_PROGRAM_CONF=/conf/epg2xml.json
 ENV XMLTV_XML_PATH=/epggrab/xmltv.xml
 ENV XMLTV_SOCK_PATH=/epggrab/xmltv.sock
 
-RUN apk --no-cache add ca-certificates git
-RUN pip install --upgrade pip
-RUN pip install git+https://github.com/epg2xml/epg2xml.git
-RUN apk del git
+ARG EPG2XML_VERSION=v2.9.1
+RUN apk --no-cache add ca-certificates git && \
+    pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir "git+https://github.com/epg2xml/epg2xml.git@${EPG2XML_VERSION}" && \
+    epg2xml --version && \
+    apk del git
 
 ENV TZ=Asia/Seoul
 RUN apk --no-cache add tzdata && \

@@ -5,6 +5,15 @@ on:
     # branches: [ "main" ]
     tags:
       - "v*.*.*"
+  schedule:
+    # Weekly rebuild (Mon 03:00 KST) to pick up upstream epg2xml provider fixes
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+    inputs:
+      epg2xml_version:
+        description: "epg2xml git ref (tag/branch/commit). Leave empty for latest release."
+        required: false
+        default: ""
   # release:
   #   types: [published]
 
@@ -12,8 +21,39 @@ env:
   REGISTRY_IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
+  resolve:
+    name: Resolve epg2xml version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      epg2xml_version: ${{ steps.ver.outputs.epg2xml_version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Resolve version
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.epg2xml_version }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          version=""
+          if [ -n "$INPUT_VERSION" ]; then
+            version="$INPUT_VERSION"
+          elif [ "$EVENT_NAME" != "push" ]; then
+            version=$(gh api repos/epg2xml/epg2xml/releases/latest --jq '.tag_name' 2>/dev/null || true)
+          fi
+          if [ -z "$version" ]; then
+            version=$(sed -n 's/^ARG EPG2XML_VERSION=//p' Dockerfile | head -n 1)
+          fi
+          echo "Resolved EPG2XML_VERSION=$version"
+          echo "epg2xml_version=$version" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.platform }})
+    needs: resolve
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -51,6 +91,8 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
+          build-args: |
+            EPG2XML_VERSION=${{ needs.resolve.outputs.epg2xml_version }}
           outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
@@ -95,7 +137,10 @@ jobs:
       - name: Create manifest list and push
         working-directory: /tmp/digests
         run: |
+          tags=(-t "${{ env.REGISTRY_IMAGE }}:latest")
+          if [ "${{ github.event_name }}" = "push" ]; then
+            tags+=(-t "${{ env.REGISTRY_IMAGE }}:${{ github.ref_name }}")
+          fi
           docker buildx imagetools create \
-            -t ${{ env.REGISTRY_IMAGE }}:latest \
-            -t ${{ env.REGISTRY_IMAGE }}:${{ github.ref_name }} \
+            "${tags[@]}" \
             $(printf '${{ env.REGISTRY_IMAGE }}@sha256:%s ' *)
