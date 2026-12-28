@@ -413,7 +413,7 @@
   const copyComposeBtn = document.getElementById('cta-copy-compose');
 
   function buildComposeText() {
-    const port = (portInput && portInput.value.trim()) || '8080';
+    const port = (portInput && portInput.value.trim()) || '9982';
     const cron = (cronSelect && cronSelect.value) || '0 */12 * * *';
     const rec = (recInput && recInput.value.trim()) || './tvheadend_recording';
     return `services:
@@ -435,7 +435,7 @@
     image: ghcr.io/suapapa/ko-epggrab:latest
     container_name: ko-epggrab
     ports:
-      - "${port}:8080"
+      - ${port}:8080 # 웹 설정 UI
     environment:
       - CRON_GENERATE_XMLTV=${cron}
     volumes:

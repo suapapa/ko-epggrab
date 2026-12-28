@@ -28,7 +28,7 @@ curl -fsSL -O https://raw.githubusercontent.com/suapapa/ko-epggrab/main/docker-c
 docker compose up -d
 ```
 
-1. 컨테이너 기동 후 `http://<host>:8080` 접속
+1. 컨테이너 기동 후 `http://<host>:9982` 접속 (Tvheadend UI `:9981` 바로 옆 포트)
 2. 채널 DB 갱신으로 전체 채널 목록 수집 (최초 기동 시 자동 실행)
 3. 원하는 채널을 선택하고 저장 (`config.yaml`에 자동 반영)
 4. XMLTV 생성 실행 (또는 Cron 대기)

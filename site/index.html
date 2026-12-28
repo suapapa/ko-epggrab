@@ -638,7 +638,7 @@
             핵심은 <code>epggrab_data</code> 볼륨을 공유하는 것입니다. Tvheadend는 <code>/config/epggrab</code>에, <code>ko-epggrab</code>은 <code>/epggrab</code>에 마운트해 <code>xmltv.sock</code>을 함께 씁니다.
           </p>
           <p class="muted-copy">
-            멀티 아키텍처 이미지(<code>linux/amd64</code>, <code>linux/arm64</code>)가 GitHub Container Registry에 준비되어 있습니다. 컨테이너를 올린 뒤 <code>http://&lt;host&gt;:8080</code>에 접속해 원하는 채널을 고르세요.
+            멀티 아키텍처 이미지(<code>linux/amd64</code>, <code>linux/arm64</code>)가 GitHub Container Registry에 준비되어 있습니다. 컨테이너를 올린 뒤 Tvheadend(<code>:9981</code>) 바로 옆 <code>http://&lt;host&gt;:9982</code>에 접속해 원하는 채널을 고르세요.
           </p>
           <div class="hero-actions">
             <a class="btn-primary" href="docker-compose.yml" download>docker-compose.yml 받기</a>
@@ -657,7 +657,7 @@
               <div class="dialog-controls">
                 <div>
                   <label class="field-label" for="cta-port-input">웹 콘솔 호스트 포트</label>
-                  <input id="cta-port-input" class="field-input" type="text" value="8080" />
+                  <input id="cta-port-input" class="field-input" type="text" value="9982" />
                 </div>
                 <div>
                   <label class="field-label" for="cta-cron-select">초기 XMLTV 생성 주기</label>
