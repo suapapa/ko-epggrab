@@ -121,11 +121,11 @@ web/
 - `isDirty`일 때만 slide-up. `되돌리기` / `설정만 저장` / `저장 후 즉시 생성` (`?trigger=generate`).
 
 ### 4.3 스케줄 · 설정
-- 2열(모바일 1열): 스케줄·UDS | epg2xml GLOBAL
+- 2열(모바일 1열): 스케줄·UDS | EPG 수집 · XMLTV 옵션
 - Cron 입력 + 프리셋 칩 + **다음 실행** 시각(서버 status)
 - UDS 전송: 커스텀 스위치 + 경로 힌트(읽기 전용)
-- FETCH_LIMIT 세그먼트, ID_FORMAT(+기본값), HTTP_PROXY, 메타데이터 옵션 그리드
-- 하단 인프라 경로 박스 + `설정 저장` / `저장 후 생성`
+- `fetch_days` 세그먼트, `id_template`(+기본값), `http_proxy`, 병렬 수집 및 메타데이터 옵션 그리드
+- 하단 인프라 경로 박스(`config.yaml 보기` 링크 포함) + `설정 저장` / `저장 후 생성`
 
 ### 4.4 실행 로그
 - 메타: 작업 종류 · 시작 · 소요 · 성공/실패

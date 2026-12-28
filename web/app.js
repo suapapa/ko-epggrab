@@ -1,7 +1,7 @@
 const PROVIDER_ORDER = [
   "KT", "LG", "SK", "DAUM", "NAVER", "TVING", "WAVVE", "SPOTV", "KBS", "MBC", "SBS",
 ];
-const DEFAULT_ID_FORMAT = "{ServiceId}.{Source.lower()}";
+const DEFAULT_ID_TEMPLATE = "{{.ServiceID}}.{{.Provider | lower}}";
 const IDLE_POLL_MS = 10000;
 const BUSY_POLL_MS = 1500;
 const LS_KPI = "ko-epggrab.kpi-collapsed";
@@ -117,10 +117,10 @@ async function api(path, options = {}) {
 
 function selectionFromConfig(cfg) {
   const set = new Set();
-  const selected = (cfg && cfg.selected_channels) || {};
+  const selected = (cfg && cfg.channels) || {};
   for (const [provider, channels] of Object.entries(selected)) {
     for (const ch of channels || []) {
-      set.add(channelKey(provider, ch.ServiceId));
+      set.add(channelKey(provider, ch.service_id));
     }
   }
   return set;
@@ -129,27 +129,27 @@ function selectionFromConfig(cfg) {
 function configFromSelection(baseCfg, selection) {
   const selected = {};
   for (const ch of state.channelsFlat) {
-    const key = channelKey(ch.provider, ch.ServiceId);
+    const key = channelKey(ch.provider, ch.service_id);
     if (!selection.has(key)) continue;
     if (!selected[ch.provider]) selected[ch.provider] = [];
     selected[ch.provider].push({
-      Name: ch.Name,
-      No: ch.No || undefined,
-      ServiceId: ch.ServiceId,
-      Category: ch.Category || "",
-      Icon_url: ch.Icon_url || undefined,
-      Id: ch.Id,
+      service_id: ch.service_id,
+      name: ch.name || undefined,
+      no: ch.no || undefined,
+      category: ch.category || undefined,
+      icon_url: ch.icon_url || undefined,
+      id: ch.id || undefined,
     });
   }
   // Preserve previously saved channels that are not in the current DB
   // (e.g. temporarily missing after a fetch).
-  const prev = (baseCfg && baseCfg.selected_channels) || {};
+  const prev = (baseCfg && baseCfg.channels) || {};
   for (const [provider, channels] of Object.entries(prev)) {
     for (const ch of channels || []) {
-      const key = channelKey(provider, ch.ServiceId);
+      const key = channelKey(provider, ch.service_id);
       if (!selection.has(key)) continue;
       const already = (selected[provider] || []).some(
-        (x) => String(x.ServiceId) === String(ch.ServiceId),
+        (x) => String(x.service_id) === String(ch.service_id),
       );
       if (already) continue;
       if (!selected[provider]) selected[provider] = [];
@@ -158,7 +158,7 @@ function configFromSelection(baseCfg, selection) {
   }
   return {
     ...baseCfg,
-    selected_channels: selected,
+    channels: selected,
   };
 }
 
@@ -186,7 +186,7 @@ function flattenChannels(providersObj) {
   const flat = [];
   const byProvider = {};
   for (const [provider, result] of Object.entries(providersObj || {})) {
-    const list = (result && result.CHANNELS) || [];
+    const list = (result && result.channels) || [];
     byProvider[provider] = list.map((ch) => ({ ...ch, provider }));
     for (const ch of list) {
       flat.push({ ...ch, provider });
@@ -223,14 +223,14 @@ function filteredChannels() {
   const q = state.search.trim().toLowerCase();
   return state.channelsFlat.filter((ch) => {
     if (state.activeProvider && ch.provider !== state.activeProvider) return false;
-    if (state.selectedOnly && !state.selection.has(channelKey(ch.provider, ch.ServiceId))) {
+    if (state.selectedOnly && !state.selection.has(channelKey(ch.provider, ch.service_id))) {
       return false;
     }
     if (state.activeCategory !== "전체") {
-      if (categoryLabel(ch.Category) !== state.activeCategory) return false;
+      if (categoryLabel(ch.category) !== state.activeCategory) return false;
     }
     if (!q) return true;
-    const hay = `${ch.Name || ""} ${ch.No || ""} ${ch.ServiceId || ""}`.toLowerCase();
+    const hay = `${ch.name || ""} ${ch.no || ""} ${ch.service_id || ""}`.toLowerCase();
     return hay.includes(q);
   });
 }
@@ -239,13 +239,13 @@ function categoriesForActiveProvider() {
   const counts = new Map();
   for (const ch of state.channelsFlat) {
     if (state.activeProvider && ch.provider !== state.activeProvider) continue;
-    if (state.selectedOnly && !state.selection.has(channelKey(ch.provider, ch.ServiceId))) continue;
+    if (state.selectedOnly && !state.selection.has(channelKey(ch.provider, ch.service_id))) continue;
     if (state.search.trim()) {
       const q = state.search.trim().toLowerCase();
-      const hay = `${ch.Name || ""} ${ch.No || ""} ${ch.ServiceId || ""}`.toLowerCase();
+      const hay = `${ch.name || ""} ${ch.no || ""} ${ch.service_id || ""}`.toLowerCase();
       if (!hay.includes(q)) continue;
     }
-    const label = categoryLabel(ch.Category);
+    const label = categoryLabel(ch.category);
     counts.set(label, (counts.get(label) || 0) + 1);
   }
   const names = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, "ko"));
@@ -255,7 +255,7 @@ function categoriesForActiveProvider() {
 
 function updateVisibleCounts(rows) {
   const selectedInView = rows.filter((ch) =>
-    state.selection.has(channelKey(ch.provider, ch.ServiceId)),
+    state.selection.has(channelKey(ch.provider, ch.service_id)),
   ).length;
   $("visible-count").textContent = `표시 ${rows.length.toLocaleString("ko-KR")}`;
   $("visible-selected-count").textContent = `이 목록 ${selectedInView.toLocaleString("ko-KR")}개 선택`;
@@ -378,8 +378,8 @@ function renderCategoryChips() {
 
 function iconHTML(ch) {
   const abbrev = providerAbbrev(ch.provider);
-  if (ch.Icon_url) {
-    return `<img class="ch-icon" src="${escapeAttr(ch.Icon_url)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ch-fallback',textContent:'${abbrev}'}))" />`;
+  if (ch.icon_url) {
+    return `<img class="ch-icon" src="${escapeAttr(ch.icon_url)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ch-fallback',textContent:'${abbrev}'}))" />`;
   }
   return `<span class="ch-fallback">${abbrev}</span>`;
 }
@@ -413,25 +413,25 @@ function renderTable() {
 
   const frag = document.createDocumentFragment();
   rows.forEach((ch, index) => {
-    const key = channelKey(ch.provider, ch.ServiceId);
+    const key = channelKey(ch.provider, ch.service_id);
     const checked = state.selection.has(key);
     const tr = document.createElement("tr");
     tr.dataset.key = key;
     tr.dataset.index = String(index);
     if (checked) tr.classList.add("is-selected");
-    const no = ch.No ? `<span class="no-badge">Ch. ${escapeHTML(ch.No)}</span>` : "";
-    const cat = categoryLabel(ch.Category);
+    const no = ch.no ? `<span class="no-badge">Ch. ${escapeHTML(ch.no)}</span>` : "";
+    const cat = categoryLabel(ch.category);
     tr.innerHTML = `
-      <td class="col-check"><input class="row-check" type="checkbox" ${checked ? "checked" : ""} tabindex="-1" aria-label="${escapeAttr(ch.Name || "채널")} 선택" /></td>
+      <td class="col-check"><input class="row-check" type="checkbox" ${checked ? "checked" : ""} tabindex="-1" aria-label="${escapeAttr(ch.name || "채널")} 선택" /></td>
       <td class="col-icon">${iconHTML(ch)}</td>
       <td>
-        <div class="ch-name">${escapeHTML(ch.Name || "")}</div>
-        <div class="ch-meta-mobile">${escapeHTML(ch.provider)} · ${escapeHTML(cat)} · ${escapeHTML(String(ch.ServiceId))}</div>
+        <div class="ch-name">${escapeHTML(ch.name || "")}</div>
+        <div class="ch-meta-mobile">${escapeHTML(ch.provider)} · ${escapeHTML(cat)} · ${escapeHTML(String(ch.service_id))}</div>
       </td>
       <td class="col-no">${no}</td>
       <td class="col-provider"><span class="tag">${escapeHTML(ch.provider)}</span></td>
       <td class="col-category"><span class="tag">${escapeHTML(cat)}</span></td>
-      <td class="col-id">${escapeHTML(String(ch.ServiceId))}</td>
+      <td class="col-id">${escapeHTML(String(ch.service_id))}</td>
     `;
     tr.addEventListener("click", (e) => onRowClick(e, rows, index, key));
     frag.appendChild(tr);
@@ -449,7 +449,7 @@ function onRowClick(e, rows, index, key) {
     const to = Math.max(state.lastShiftIndex, index);
     for (let i = from; i <= to; i += 1) {
       const ch = rows[i];
-      const k = channelKey(ch.provider, ch.ServiceId);
+      const k = channelKey(ch.provider, ch.service_id);
       if (wantSelect) state.selection.add(k);
       else state.selection.delete(k);
       touched.push(k);
@@ -535,54 +535,66 @@ function renderStatus(status) {
   if (status.paths) {
     const p = status.paths;
     $("paths-box").textContent =
-      `KO_EPGGRAB_CONF      ${p.ko_epggrab_conf}\n` +
-      `EPG2XML_CHANNEL_CONF ${p.epg2xml_channel_conf}\n` +
-      `EPG2XML_PROGRAM_CONF ${p.epg2xml_program_conf}\n` +
-      `XMLTV_XML_PATH       ${p.xmltv_xml_path}\n` +
-      `XMLTV_SOCK_PATH      ${p.xmltv_sock_path}`;
+      `CONFIG_PATH         ${p.config_path}\n` +
+      `CHANNELS_CACHE_PATH ${p.channels_cache_path}\n` +
+      `XMLTV_PATH          ${p.xmltv_path}\n` +
+      `XMLTV_SOCK_PATH     ${p.xmltv_sock_path}`;
   }
 }
 
 function fillSettingsForm(cfg) {
   state.config = cfg;
-  $("cron-fetch").value = cfg.cron_channel_fetch || "";
-  $("cron-generate").value = cfg.cron_generate_xmltv || "";
-  $("send-to-socket").checked = !!cfg.send_to_socket;
-  const g = cfg.epg2xml_global || {};
-  const limit = String(g.FETCH_LIMIT || 2);
+  const sched = (cfg && cfg.schedule) || {};
+  const out = (cfg && cfg.output) || {};
+  const epgCfg = (cfg && cfg.epg) || {};
+  const titleCfg = epgCfg.title || {};
+  const xmltvCfg = epgCfg.xmltv || {};
+
+  $("cron-fetch").value = sched.channel_fetch || "";
+  $("cron-generate").value = sched.xmltv_generate || "";
+  $("send-to-socket").checked = !!out.send_to_socket;
+
+  const limit = String(epgCfg.fetch_days || 2);
   for (const input of document.querySelectorAll('input[name="fetch-limit"]')) {
     input.checked = input.value === limit;
   }
-  $("id-format").value = g.ID_FORMAT || DEFAULT_ID_FORMAT;
-  $("http-proxy").value = g.HTTP_PROXY == null ? "" : String(g.HTTP_PROXY);
-  $("opt-epnum").checked = !!g.ADD_EPNUM_TO_TITLE;
-  $("opt-desc").checked = !!g.ADD_DESCRIPTION;
-  $("opt-icon").checked = !!g.ADD_CHANNEL_ICON;
-  $("opt-rebroadcast").checked = !!g.ADD_REBROADCAST_TO_TITLE;
-  $("opt-xmltv-ns").checked = !!g.ADD_XMLTV_NS;
-  $("opt-more-details").checked = !!g.GET_MORE_DETAILS;
+  $("id-format").value = epgCfg.id_template || DEFAULT_ID_TEMPLATE;
+  $("http-proxy").value = epgCfg.http_proxy || "";
+  $("opt-parallel").checked = epgCfg.parallel !== false;
+  $("opt-epnum").checked = !!titleCfg.add_episode_num;
+  $("opt-rebroadcast").checked = !!titleCfg.add_rebroadcast;
+  $("opt-desc").checked = !!xmltvCfg.add_description;
+  $("opt-icon").checked = !!xmltvCfg.add_channel_icon;
+  $("opt-xmltv-ns").checked = !!xmltvCfg.use_xmltv_ns;
 }
 
 function readSettingsForm() {
   const limitEl = document.querySelector('input[name="fetch-limit"]:checked');
-  const proxyRaw = $("http-proxy").value.trim();
   return {
-    cron_channel_fetch: $("cron-fetch").value.trim(),
-    cron_generate_xmltv: $("cron-generate").value.trim(),
-    send_to_socket: $("send-to-socket").checked,
-    epg2xml_global: {
-      ENABLED: true,
-      FETCH_LIMIT: Number(limitEl ? limitEl.value : 2),
-      ID_FORMAT: $("id-format").value.trim() || DEFAULT_ID_FORMAT,
-      ADD_REBROADCAST_TO_TITLE: $("opt-rebroadcast").checked,
-      ADD_EPNUM_TO_TITLE: $("opt-epnum").checked,
-      ADD_DESCRIPTION: $("opt-desc").checked,
-      ADD_XMLTV_NS: $("opt-xmltv-ns").checked,
-      GET_MORE_DETAILS: $("opt-more-details").checked,
-      ADD_CHANNEL_ICON: $("opt-icon").checked,
-      HTTP_PROXY: proxyRaw === "" ? null : proxyRaw,
+    version: (state.config && state.config.version) || 1,
+    schedule: {
+      channel_fetch: $("cron-fetch").value.trim(),
+      xmltv_generate: $("cron-generate").value.trim(),
     },
-    selected_channels: (state.config && state.config.selected_channels) || {},
+    output: {
+      send_to_socket: $("send-to-socket").checked,
+    },
+    epg: {
+      fetch_days: Number(limitEl ? limitEl.value : 2),
+      parallel: $("opt-parallel").checked,
+      http_proxy: $("http-proxy").value.trim(),
+      id_template: $("id-format").value.trim() || DEFAULT_ID_TEMPLATE,
+      title: {
+        add_episode_num: $("opt-epnum").checked,
+        add_rebroadcast: $("opt-rebroadcast").checked,
+      },
+      xmltv: {
+        add_description: $("opt-desc").checked,
+        add_channel_icon: $("opt-icon").checked,
+        use_xmltv_ns: $("opt-xmltv-ns").checked,
+      },
+    },
+    channels: (state.config && state.config.channels) || {},
   };
 }
 
@@ -741,9 +753,9 @@ function bindEvents() {
   $("header-check").addEventListener("change", (e) => {
     const rows = filteredChannels();
     if (e.target.checked) {
-      for (const ch of rows) state.selection.add(channelKey(ch.provider, ch.ServiceId));
+      for (const ch of rows) state.selection.add(channelKey(ch.provider, ch.service_id));
     } else {
-      for (const ch of rows) state.selection.delete(channelKey(ch.provider, ch.ServiceId));
+      for (const ch of rows) state.selection.delete(channelKey(ch.provider, ch.service_id));
     }
     if (state.selectedOnly) renderTable();
     else {
@@ -831,14 +843,14 @@ function bindEvents() {
 
   $("btn-select-visible").addEventListener("click", () => {
     const rows = filteredChannels();
-    for (const ch of rows) state.selection.add(channelKey(ch.provider, ch.ServiceId));
+    for (const ch of rows) state.selection.add(channelKey(ch.provider, ch.service_id));
     renderTable();
     refreshSelectionChrome(rows);
   });
 
   $("btn-deselect-visible").addEventListener("click", () => {
     const rows = filteredChannels();
-    for (const ch of rows) state.selection.delete(channelKey(ch.provider, ch.ServiceId));
+    for (const ch of rows) state.selection.delete(channelKey(ch.provider, ch.service_id));
     renderTable();
     refreshSelectionChrome(rows);
   });
@@ -887,7 +899,7 @@ function bindEvents() {
   });
 
   $("btn-reset-id-format").addEventListener("click", () => {
-    $("id-format").value = DEFAULT_ID_FORMAT;
+    $("id-format").value = DEFAULT_ID_TEMPLATE;
   });
 
   for (const btn of document.querySelectorAll("#cron-fetch-presets .chip")) {

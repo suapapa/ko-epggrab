@@ -1,5 +1,9 @@
 # ko-epggrab 런타임 웹 설정 UI 기획서
 
+> [!NOTE]
+> 이 문서는 초기 v0.1 (`epg2xml` 래퍼 + `ko-epggrab.json`) 개편 기획서입니다.
+> Pure Go 재구현 및 `config.yaml` 단일 설정 체계의 최신 설계는 [`DESIGN_PURE_GO.md`](DESIGN_PURE_GO.md)를 참고하세요.
+
 ## 1. 배경 및 목표
 
 ### 1.1 현재 구조의 한계점

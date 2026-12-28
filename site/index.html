@@ -46,7 +46,7 @@
             <span class="line"><span data-line style="--i:1">Tvheadend로 직결</span></span>
           </h1>
           <p class="lead-copy" data-load style="--d:260ms">
-            부실한 지상파 OTA EPG 대신 11개 웹 제공사의 2,250개 채널 편성표를 수집하는 <code>epg2xml</code> 기반 Go 데몬입니다. 내장 웹 콘솔에서 채널과 Cron 주기를 고르면 <code>xmltv.sock</code>으로 바로 밀어 넣습니다.
+            부실한 지상파 OTA EPG 대신 11개 웹 제공사의 2,250+개 채널 편성표를 직접 수집하는 Pure Go 단일 바이너리 데몬입니다. 내장 웹 콘솔에서 채널과 Cron 주기를 고르면 <code>xmltv.sock</code>으로 바로 밀어 넣습니다.
           </p>
           <div class="hero-actions" data-load style="--d:340ms">
             <a class="btn-primary" href="#quickstart">도커로 시작하기</a>
@@ -145,7 +145,7 @@
           채널을 고르면<br />XMLTV가 완성됩니다
         </h2>
         <p class="muted-copy" data-reveal style="--delay:80ms">
-          과거에는 <code>-pc "NAVER:지상파"</code>나 <code>-nf "KBS1,KBS2"</code> 같은 복잡한 플래그를 직접 조합해야 했습니다. 이제 왼쪽에서 채널과 옵션을 토글해 보세요. 오른쪽에서 <code>ko-epggrab.json</code>과 <code>xmltv.xml</code>이 실시간으로 합성됩니다.
+          과거에는 <code>-pc "NAVER:지상파"</code>나 <code>-nf "KBS1,KBS2"</code> 같은 복잡한 플래그를 직접 조합해야 했습니다. 이제 왼쪽에서 채널과 옵션을 토글해 보세요. 오른쪽에서 <code>config.yaml</code>과 <code>xmltv.xml</code>이 실시간으로 합성됩니다.
         </p>
       </div>
 
@@ -190,8 +190,8 @@
           </div>
 
           <div>
-            <p class="input-group-title">epg2xml 전역 메타데이터 옵션</p>
-            <div id="showcase-options" class="option-toggles" role="group" aria-label="epg2xml 전역 옵션">
+            <p class="input-group-title">EPG 수집 · XMLTV 메타데이터 옵션</p>
+            <div id="showcase-options" class="option-toggles" role="group" aria-label="EPG XMLTV 옵션">
               <button type="button" class="option-switch" data-opt="ADD_REBROADCAST_TO_TITLE" aria-pressed="true">
                 <span>제목에 재방송 표시</span>
                 <span class="switch-indicator">켜짐</span>
@@ -221,9 +221,8 @@
           <div data-ui aria-label="생성된 설정 및 XMLTV 결과">
             <div class="output-tabs">
               <div id="showcase-output-tabs" class="output-tab-list" role="tablist" aria-label="출력 파일 전환">
-                <button type="button" class="output-tab" role="tab" data-out-tab="ko-epggrab" aria-selected="true">ko-epggrab.json</button>
+                <button type="button" class="output-tab" role="tab" data-out-tab="config" aria-selected="true">config.yaml</button>
                 <button type="button" class="output-tab" role="tab" data-out-tab="xmltv" aria-selected="false">xmltv.xml</button>
-                <button type="button" class="output-tab" role="tab" data-out-tab="epg2xml" aria-selected="false">epg2xml.json</button>
               </div>
               <button type="button" id="showcase-copy-btn" class="ui-btn">출력 복사</button>
             </div>
@@ -246,7 +245,7 @@
             수집부터 소켓 전송까지
           </h2>
           <p class="muted-copy" data-reveal style="--delay:80ms">
-            모든 <code>epg2xml</code> 실행은 단일 워커 뮤텍스로 직렬화되어 충돌을 막습니다. 아래 세 단계를 클릭하거나 스크롤하면 데몬 내부 상태가 어떻게 전이되는지 확인할 수 있습니다.
+            모든 수집·생성 작업은 단일 워커 뮤텍스로 직렬화되며, 작업 내부에서는 11개 Go 프로바이더가 병렬로 동작합니다. 아래 세 단계를 클릭하거나 스크롤하면 데몬 내부 상태가 어떻게 전이되는지 확인할 수 있습니다.
           </p>
 
           <ol class="pipeline-list">
@@ -256,17 +255,17 @@
                 <span class="pipeline-step-state">매주 월요일 자정</span>
               </div>
               <p class="muted-copy">
-                <code>epg2xml update_channels</code>는 기존 채널 파일이 남아 있으면 갱신하지 않는 특성이 있습니다. 데몬이 먼저 <code>os.Remove</code>로 이전 파일을 지운 뒤 11개 제공사의 최신 채널 목록을 수집합니다.
+                내장 Pure Go 엔진이 11개 제공사의 최신 채널 목록을 병렬로 수집해 <code>/conf/channels.json</code>에 원자적으로 캐시합니다. 일부 제공사가 일시 장애를 겪더라도 기존 캐시를 보존합니다.
               </p>
             </li>
 
             <li class="pipeline-step" data-pipeline-step="1" data-reveal style="--delay:180ms">
               <div class="pipeline-step-head">
-                <span class="pipeline-step-title">런타임 설정과 메타데이터 합성</span>
+                <span class="pipeline-step-title">YAML 설정과 메타데이터 합성</span>
                 <span class="pipeline-step-state">Single Source of Truth</span>
               </div>
               <p class="muted-copy">
-                <code>epg2xml</code>이 설정 파일을 재포맷하더라도 사용자 설정이 유실되지 않도록 <code>/conf/ko-epggrab.json</code>을 원본으로 보존합니다. 실행 직전에 최신 <code>Icon_url</code>과 <code>Category</code>를 매칭해 <code>epg2xml.json</code>을 생성합니다.
+                단일 설정 파일 <code>/conf/config.yaml</code>에 선택한 채널과 옵션을 영속화합니다. 실행 시점에 <code>channels.json</code>의 최신 <code>icon_url</code>·<code>category</code>를 자동 병합하고 Go <code>text/template</code>으로 XMLTV 채널 ID를 생성합니다.
               </p>
             </li>
 
@@ -286,7 +285,7 @@
           <div data-ui aria-label="워커 파이프라인 상태 모니터" data-reveal style="--delay:140ms">
             <div class="state-monitor">
               <div class="monitor-header">
-                <strong>Scheduler · EPG2XMLRunner 상태</strong>
+                <strong>Scheduler · EPG Engine 상태</strong>
                 <div class="monitor-tabs" role="tablist" aria-label="파이프라인 단계 선택">
                   <button type="button" class="monitor-tab is-active" data-monitor-tab="0">채널 갱신</button>
                   <button type="button" class="monitor-tab" data-monitor-tab="1">설정 합성</button>
@@ -306,22 +305,21 @@
                 </div>
                 <div class="monitor-kv">
                   <div class="monitor-k">실행 명령 및 내부 호출</div>
-                  <div class="monitor-v"><code id="mon-cmd">os.Remove("/conf/epg2xml_channels.json") &amp;&amp; epg2xml update_channels</code></div>
+                  <div class="monitor-v"><code id="mon-cmd">engine.UpdateChannels(ctx, "/conf/channels.json", parallel=true)</code></div>
                 </div>
                 <div class="monitor-kv" style="margin-top:0.75rem;">
                   <div class="monitor-k">대상 파일 및 소켓</div>
-                  <div class="monitor-v"><code id="mon-target">/conf/epg2xml_channels.json (11개 제공사 · 2,250개 채널)</code></div>
+                  <div class="monitor-v"><code id="mon-target">/conf/channels.json (11개 제공사 · 2,285개 채널)</code></div>
                 </div>
-                <pre class="code-stage" style="min-height:8.5rem; margin-top:0.75rem;"><code id="mon-log">[2026-10-30 00:00:01] Starting channel list update
-[2026-10-30 00:00:01] Removed stale /conf/epg2xml_channels.json
-[2026-10-30 00:00:04] Loaded KT(309), LG(347), SK(268), NAVER(472), DAUM(415), WAVVE(154)...
-[2026-10-30 00:00:05] Saved 2,250 channels successfully (took 4.1s)</code></pre>
+                <pre class="code-stage" style="min-height:8.5rem; margin-top:0.75rem;"><code id="mon-log">[2026-12-28 00:00:01] === 채널 목록 갱신 시작 ===
+[2026-12-28 00:00:02] [NAVER] 473개 채널 수집 완료 · [DAUM] 415개 · [LG] 347개 · [KT] 310개...
+[2026-12-28 00:00:05] 채널 캐시 저장 완료: /conf/channels.json (성공 11 / 실패 0)</code></pre>
               </div>
             </div>
           </div>
 
           <figure class="arch-figure" data-reveal style="--delay:220ms">
-            <img src="assets/ko-epggrab.webp" width="1600" height="789" loading="lazy" decoding="async" alt="ko-epggrab 시스템 아키텍처 다이어그램: 브라우저 Web UI, HTTP Server, ConfigManager, Scheduler, EPG2XMLRunner, epg2xml CLI, Tvheadend xmltv.sock 간의 데이터 흐름" />
+            <img src="assets/ko-epggrab.webp" width="1600" height="789" loading="lazy" decoding="async" alt="ko-epggrab 시스템 아키텍처 다이어그램: 브라우저 Web UI, HTTP Server, ConfigManager, Scheduler, Native Go EPG Engine, Tvheadend xmltv.sock 간의 데이터 흐름" />
             <figcaption class="arch-caption">
               <span>ko-epggrab 프로세스 및 볼륨 경계 다이어그램</span>
               <a href="architecture-ko-epggrab-20261029-212410/ko-epggrab.html">전체화면 인터랙티브 다이어그램 열기</a>
@@ -397,15 +395,15 @@
           <div>
             <p class="feature-cell-title">링 버퍼 실시간 실행 로그와 HTTP 서빙</p>
             <p class="muted-copy">
-              <code>io.MultiWriter</code>가 <code>epg2xml</code>의 표준 출력과 에러를 메모리 링 버퍼에 동시에 기록합니다. 소켓 공유가 어려운 원격 환경에서는 <code>GET /xmltv.xml</code> 엔드포인트로 직접 편성표를 받아갈 수 있습니다.
+              각 프로바이더의 수집 진행 상황과 에러 로그를 메모리 링 버퍼에 실시간 기록합니다. 소켓 공유가 어려운 원격 환경에서는 <code>GET /xmltv.xml</code> 엔드포인트로 직접 편성표를 받아갈 수 있습니다.
             </p>
           </div>
           <div data-ui aria-label="최근 작업 로그 요약">
             <pre class="code-stage" style="min-height:11rem; max-height:14rem;"><code>[INFO] GET /api/status -> 200 OK (state: idle)
-[INFO] Triggered manual action: generate-xmltv
-[INFO] epg2xml v2.4.1 run started (18 channels)
-[INFO] Writing /epggrab/xmltv.xml (1.42 MB)
-[INFO] Sent to /epggrab/xmltv.sock in 42ms
+[INFO] === XMLTV 생성 시작 ===
+[INFO] [NAVER] 편성표 수집 완료 (18개 채널, 1,284개 프로그램)
+[INFO] XMLTV 파일 생성 완료: /epggrab/xmltv.xml (1.42 MB)
+[INFO] 소켓 전송 완료: /epggrab/xmltv.sock
 [INFO] GET /xmltv.xml -> 200 OK (application/xml)</code></pre>
           </div>
         </article>
@@ -460,7 +458,7 @@
           환경 변수와 내장 API
         </h2>
         <p class="muted-copy" data-reveal style="--delay:80ms">
-          컨테이너 내부 경로와 리스닝 주소만 환경 변수로 지정합니다. 스케줄과 채널 선택은 모두 <code>ko-epggrab.json</code>에 영속 저장되며, 외부 대시보드에서도 REST API로 제어할 수 있습니다.
+          컨테이너 내부 경로와 리스닝 주소만 환경 변수로 지정합니다. 스케줄과 채널 선택은 모두 <code>config.yaml</code>에 영속 저장되며, 외부 대시보드에서도 REST API로 제어할 수 있습니다.
         </p>
       </div>
 
@@ -482,37 +480,27 @@
               <div class="row-left">
                 <span class="row-dot" aria-hidden="true"></span>
                 <div>
-                  <span class="row-name"><code>KO_EPGGRAB_CONF</code></span>
-                  <span class="row-desc">런타임 설정 원본 (Single Source of Truth)</span>
+                  <span class="row-name"><code>CONFIG_PATH</code></span>
+                  <span class="row-desc">단일 런타임 YAML 설정 파일</span>
                 </div>
               </div>
-              <span class="row-right num">/conf/ko-epggrab.json</span>
+              <span class="row-right num">/conf/config.yaml</span>
             </li>
             <li class="two-end-row">
               <div class="row-left">
                 <span class="row-dot is-blue" aria-hidden="true"></span>
                 <div>
-                  <span class="row-name"><code>EPG2XML_CHANNEL_CONF</code></span>
-                  <span class="row-desc">11개 제공사 전체 채널 후보 DB</span>
+                  <span class="row-name"><code>CHANNELS_CACHE_PATH</code></span>
+                  <span class="row-desc">11개 제공사 전체 채널 후보 DB 캐시</span>
                 </div>
               </div>
-              <span class="row-right num">/conf/epg2xml_channels.json</span>
-            </li>
-            <li class="two-end-row">
-              <div class="row-left">
-                <span class="row-dot is-blue" aria-hidden="true"></span>
-                <div>
-                  <span class="row-name"><code>EPG2XML_PROGRAM_CONF</code></span>
-                  <span class="row-desc">실행 직전 자동 합성되는 epg2xml 설정</span>
-                </div>
-              </div>
-              <span class="row-right num">/conf/epg2xml.json</span>
+              <span class="row-right num">/conf/channels.json</span>
             </li>
             <li class="two-end-row">
               <div class="row-left">
                 <span class="row-dot is-green" aria-hidden="true"></span>
                 <div>
-                  <span class="row-name"><code>XMLTV_XML_PATH</code></span>
+                  <span class="row-name"><code>XMLTV_PATH</code></span>
                   <span class="row-desc">생성될 XMLTV 편성표 파일 경로</span>
                 </div>
               </div>

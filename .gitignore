@@ -13,7 +13,9 @@ go.work
 go.work.sum
 
 # Local runtime / config
+conf/
 epg2xml_conf/
+epggrab/
 *.xml
 *.sock
 

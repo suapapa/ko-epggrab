@@ -166,7 +166,7 @@
     ADD_DESCRIPTION: true,
     ADD_CHANNEL_ICON: true
   };
-  let activeOutputTab = 'ko-epggrab';
+  let activeOutputTab = 'config';
 
   const chipContainer = document.getElementById('showcase-chips');
   const optContainer = document.getElementById('showcase-options');
@@ -181,58 +181,48 @@
       showcaseCountEl.textContent = `${chosen.length}개 채널 선택됨`;
     }
 
-    if (activeOutputTab === 'ko-epggrab') {
+    if (activeOutputTab === 'config') {
       const grouped = {};
       chosen.forEach((c) => {
         if (!grouped[c.provider]) grouped[c.provider] = [];
-        grouped[c.provider].push({
-          Name: c.name,
-          No: c.no,
-          ServiceId: c.id,
-          Category: c.cat
+        grouped[c.provider].push(c);
+      });
+      const lines = [
+        'version: 1',
+        'schedule:',
+        '  channel_fetch: "0 0 * * 1"',
+        '  xmltv_generate: "0 */12 * * *"',
+        'output:',
+        '  send_to_socket: true',
+        'epg:',
+        '  fetch_days: 2',
+        '  parallel: true',
+        '  id_template: "{{.ServiceID}}.{{.Provider | lower}}"',
+        '  title:',
+        `    add_episode_num: ${showcaseOpts.ADD_EPNUM_TO_TITLE}`,
+        `    add_rebroadcast: ${showcaseOpts.ADD_REBROADCAST_TO_TITLE}`,
+        '  xmltv:',
+        `    add_description: ${showcaseOpts.ADD_DESCRIPTION}`,
+        `    add_channel_icon: ${showcaseOpts.ADD_CHANNEL_ICON}`,
+        '    use_xmltv_ns: false',
+        'channels:'
+      ];
+      Object.entries(grouped).forEach(([prov, list]) => {
+        lines.push(`  ${prov}:`);
+        list.forEach((c) => {
+          lines.push(`    - service_id: "${c.id}"`);
+          lines.push(`      name: "${c.name}"`);
+          if (c.no) lines.push(`      no: "${c.no}"`);
         });
       });
-      const cfg = {
-        cron_channel_fetch: '0 0 * * 1',
-        cron_generate_xmltv: '0 */12 * * *',
-        send_to_socket: true,
-        epg2xml_global: {
-          ENABLED: true,
-          FETCH_LIMIT: 2,
-          ID_FORMAT: '{ServiceId}.{Source.lower()}',
-          ...showcaseOpts
-        },
-        selected_channels: grouped
-      };
-      return JSON.stringify(cfg, null, 2);
-    }
-
-    if (activeOutputTab === 'epg2xml') {
-      const myChannels = chosen.map((c) => ({
-        Source: c.provider,
-        Id: c.id,
-        Name: c.name,
-        No: c.no,
-        ServiceId: c.id,
-        Category: c.cat,
-        ...(showcaseOpts.ADD_CHANNEL_ICON ? { Icon_url: c.icon } : {})
-      }));
-      return JSON.stringify({
-        GLOBAL: {
-          ENABLED: true,
-          FETCH_LIMIT: 2,
-          ID_FORMAT: '{ServiceId}.{Source.lower()}',
-          ...showcaseOpts
-        },
-        MY_CHANNELS: myChannels
-      }, null, 2);
+      return lines.join('\n');
     }
 
     // xmltv.xml preview
     const lines = [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<!DOCTYPE tv SYSTEM "xmltv.dtd">',
-      '<tv generator-info-name="ko-epggrab + epg2xml">'
+      '<tv generator-info-name="ko-epggrab">'
     ];
     chosen.forEach((c) => {
       const xmlId = `${c.id}.${c.provider.toLowerCase()}`;
@@ -314,7 +304,7 @@
   if (outputTabsEl) {
     outputTabsEl.querySelectorAll('[data-out-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        activeOutputTab = btn.getAttribute('data-out-tab') || 'ko-epggrab';
+        activeOutputTab = btn.getAttribute('data-out-tab') || 'config';
         renderShowcase();
       });
     });
@@ -341,26 +331,26 @@
     {
       state: 'fetching_channels',
       badge: '채널 DB 갱신',
-      command: 'os.Remove("/conf/epg2xml_channels.json") && epg2xml update_channels',
-      target: '/conf/epg2xml_channels.json (11개 제공사 · 2,250개 채널)',
+      command: 'engine.UpdateChannels(ctx, "/conf/channels.json", parallel=true)',
+      target: '/conf/channels.json (11개 제공사 · 2,285개 채널)',
       mutex: 'workerMu.Lock() 단일 실행 보장',
-      log: '[2026-10-30 00:00:01] Starting channel list update\n[2026-10-30 00:00:01] Removed stale /conf/epg2xml_channels.json\n[2026-10-30 00:00:04] Loaded KT(309), LG(347), SK(268), NAVER(472), DAUM(415), WAVVE(154)...\n[2026-10-30 00:00:05] Saved 2,250 channels successfully (took 4.1s)'
+      log: '[2026-12-28 00:00:01] === 채널 목록 갱신 시작 ===\n[2026-12-28 00:00:02] [NAVER] 473개 채널 수집 완료 · [DAUM] 415개 · [LG] 347개 · [KT] 310개...\n[2026-12-28 00:00:05] 채널 캐시 저장 완료: /conf/channels.json (성공 11 / 실패 0)'
     },
     {
       state: 'sync_metadata',
       badge: '메타데이터 동기화',
-      command: 'SyncAndWriteEPG2XMLConfig("/conf/ko-epggrab.json", "/conf/epg2xml.json")',
-      target: '/conf/epg2xml.json (원자적 임시 파일 교체)',
+      command: 'engine.ResolveChannels(cfg, "/conf/channels.json")',
+      target: '/conf/config.yaml (Single Source of Truth)',
       mutex: 'cfgMu.RLock() 스레드 안전 읽기',
-      log: '[2026-10-30 12:00:00] Reading Single Source of Truth: /conf/ko-epggrab.json\n[2026-10-30 12:00:00] Matching Provider + ServiceId against latest epg2xml_channels.json\n[2026-10-30 12:00:00] Preserved Icon_url, Category, No for 18 selected channels\n[2026-10-30 12:00:00] Wrote /conf/epg2xml.json atomically'
+      log: '[2026-12-28 12:00:00] Loading /conf/config.yaml\n[2026-12-28 12:00:00] Matching provider + service_id against /conf/channels.json\n[2026-12-28 12:00:00] Rendered channel IDs via Go text/template\n[2026-12-28 12:00:00] Preserved icon_url, category, no for 18 selected channels'
     },
     {
       state: 'generating_xmltv',
       badge: 'XMLTV 생성 · UDS 전송',
-      command: 'epg2xml run --xmlfile /epggrab/xmltv.xml -> unix:///epggrab/xmltv.sock',
+      command: 'xmltv.WriteFileAtomic("/epggrab/xmltv.xml") -> unix:///epggrab/xmltv.sock',
       target: '/epggrab/xmltv.xml 및 Tvheadend xmltv.sock',
-      mutex: 'net.Dial("unix", "/epggrab/xmltv.sock") 스트리밍',
-      log: '[2026-10-30 12:00:01] Executing epg2xml run (FETCH_LIMIT=2 days)\n[2026-10-30 12:00:09] Generated /epggrab/xmltv.xml (1.42 MB, 1,284 programmes)\n[2026-10-30 12:00:09] Connected to Tvheadend socket /epggrab/xmltv.sock\n[2026-10-30 12:00:09] Streamed 1,489,120 bytes to xmltv.sock (status: OK)'
+      mutex: 'net.DialTimeout("unix", "/epggrab/xmltv.sock") 스트리밍',
+      log: '[2026-12-28 12:00:01] Fetching schedules in parallel (fetch_days=2)\n[2026-12-28 12:00:06] XMLTV 파일 생성 완료: /epggrab/xmltv.xml (1.42 MB, 1,284 programmes)\n[2026-12-28 12:00:06] Connected to Tvheadend socket /epggrab/xmltv.sock\n[2026-12-28 12:00:06] Streamed 1,489,120 bytes to xmltv.sock (status: OK)'
     }
   ];
 

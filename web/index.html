@@ -241,10 +241,10 @@
 
           <article class="settings-card bezel">
             <div class="pane-core">
-              <h2 class="section-title">epg2xml 전역 옵션</h2>
+              <h2 class="section-title">EPG 수집 · XMLTV 옵션</h2>
 
               <fieldset class="field">
-                <legend class="field-label">수집 기간 (FETCH_LIMIT)</legend>
+                <legend class="field-label">수집 기간</legend>
                 <div class="segmented" id="fetch-limit-group">
                   <label class="seg"><input type="radio" name="fetch-limit" value="1" /><span>1일</span></label>
                   <label class="seg"><input type="radio" name="fetch-limit" value="2" checked /><span>2일</span></label>
@@ -255,7 +255,7 @@
               </fieldset>
 
               <label class="field">
-                <span class="field-label">채널 ID 형식 (ID_FORMAT)</span>
+                <span class="field-label">채널 ID 템플릿 (Go template)</span>
                 <div class="input-row">
                   <input id="id-format" type="text" class="mono input" spellcheck="false" />
                   <button type="button" id="btn-reset-id-format" class="btn btn-ghost btn-sm">기본값</button>
@@ -268,15 +268,12 @@
               </label>
 
               <div class="option-grid">
+                <label class="opt"><input id="opt-parallel" type="checkbox" /><span>프로바이더 병렬 수집</span></label>
                 <label class="opt"><input id="opt-epnum" type="checkbox" /><span>제목에 회차 정보</span></label>
                 <label class="opt"><input id="opt-desc" type="checkbox" /><span>프로그램 상세 설명</span></label>
                 <label class="opt"><input id="opt-icon" type="checkbox" /><span>채널 아이콘 포함</span></label>
                 <label class="opt"><input id="opt-rebroadcast" type="checkbox" /><span>제목에 재방송 표시</span></label>
                 <label class="opt"><input id="opt-xmltv-ns" type="checkbox" /><span>xmltv_ns 회차 태그</span></label>
-                <label class="opt opt-warn">
-                  <input id="opt-more-details" type="checkbox" />
-                  <span>추가 상세정보 크롤링<span class="opt-note">느려질 수 있음</span></span>
-                </label>
               </div>
             </div>
           </article>
@@ -284,7 +281,10 @@
 
         <div class="paths-box bezel">
           <div class="pane-core">
-            <p class="pane-label">인프라 경로</p>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <p class="pane-label">인프라 경로</p>
+              <a class="text-action" href="/api/config.yaml" target="_blank" rel="noopener">config.yaml 보기</a>
+            </div>
             <pre id="paths-box" class="paths-pre"></pre>
           </div>
         </div>

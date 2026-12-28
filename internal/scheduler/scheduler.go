@@ -1,17 +1,18 @@
-package main
+package scheduler
 
 import (
+	"context"
 	"fmt"
-	"io"
 	"log"
-	"net"
-	"os"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/pkg/errors"
 	"github.com/robfig/cron/v3"
+
+	"github.com/suapapa/ko-epggrab/internal/config"
+	"github.com/suapapa/ko-epggrab/internal/epg"
+	"github.com/suapapa/ko-epggrab/internal/socket"
+	"github.com/suapapa/ko-epggrab/internal/xmltv"
 )
 
 type JobState string
@@ -44,101 +45,40 @@ type SocketSendResult struct {
 	Error   string    `json:"error,omitempty"`
 }
 
-const logBufferLines = 1000
-
-// LogBuffer is a concurrent ring buffer of log lines.
-type LogBuffer struct {
-	mu     sync.RWMutex
-	lines  []string
-	max    int
-	partial string
-}
-
-func NewLogBuffer(max int) *LogBuffer {
-	if max <= 0 {
-		max = logBufferLines
-	}
-	return &LogBuffer{max: max}
-}
-
-func (b *LogBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.partial += string(p)
-	for {
-		i := strings.IndexByte(b.partial, '\n')
-		if i < 0 {
-			break
-		}
-		b.pushLineLocked(b.partial[:i])
-		b.partial = b.partial[i+1:]
-	}
-	return len(p), nil
-}
-
-func (b *LogBuffer) Append(s string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.pushLineLocked(strings.TrimRight(s, "\n"))
-}
-
-func (b *LogBuffer) pushLineLocked(line string) {
-	if line == "" {
-		return
-	}
-	if !strings.HasPrefix(line, "[") {
-		line = time.Now().Format("2006-01-02 15:04:05") + " " + line
-	}
-	b.lines = append(b.lines, line)
-	if len(b.lines) > b.max {
-		b.lines = b.lines[len(b.lines)-b.max:]
-	}
-}
-
-func (b *LogBuffer) Lines() []string {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
-	out := make([]string, len(b.lines))
-	copy(out, b.lines)
-	return out
-}
-
-var _ io.Writer = (*LogBuffer)(nil)
-
-// Scheduler manages cron jobs, manual triggers, and job status.
+// Scheduler manages cron schedules, serialized job execution, and status snapshots.
 type Scheduler struct {
 	mu sync.Mutex
 
-	cm     *ConfigManager
-	runner *EPG2XMLRunner
+	cm     *config.Manager
+	engine *epg.Engine
 	logs   *LogBuffer
+
+	ctx    context.Context
+	cancel context.CancelFunc
 
 	cron            *cron.Cron
 	fetchEntryID    cron.EntryID
 	generateEntryID cron.EntryID
 
-	state            JobState
-	lastFetch        *JobResult
-	lastGenerate     *JobResult
-	lastSocketSend   *SocketSendResult
-	lastJob          *JobResult
-	busy             bool
+	state          JobState
+	lastFetch      *JobResult
+	lastGenerate   *JobResult
+	lastSocketSend *SocketSendResult
+	lastJob        *JobResult
+	busy           bool
 }
 
-func NewScheduler(cm *ConfigManager, runner *EPG2XMLRunner, logs *LogBuffer) *Scheduler {
+func New(cm *config.Manager, engine *epg.Engine, logs *LogBuffer) *Scheduler {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Scheduler{
 		cm:     cm,
-		runner: runner,
+		engine: engine,
 		logs:   logs,
-		cron:   cron.New(),
+		ctx:    ctx,
+		cancel: cancel,
+		cron:   cron.New(cron.WithLocation(epg.KST)),
 		state:  StateIdle,
 	}
-}
-
-func validateCron(expr string) error {
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-	_, err := parser.Parse(expr)
-	return err
 }
 
 func (s *Scheduler) Start() error {
@@ -151,17 +91,18 @@ func (s *Scheduler) Start() error {
 }
 
 func (s *Scheduler) Stop() {
+	s.cancel()
 	ctx := s.cron.Stop()
 	<-ctx.Done()
 }
 
-func (s *Scheduler) Reload(cfg AppConfig) error {
+func (s *Scheduler) Reload(cfg config.Config) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.reloadLocked(cfg)
 }
 
-func (s *Scheduler) reloadLocked(cfg AppConfig) error {
+func (s *Scheduler) reloadLocked(cfg config.Config) error {
 	if s.fetchEntryID != 0 {
 		s.cron.Remove(s.fetchEntryID)
 		s.fetchEntryID = 0
@@ -171,23 +112,23 @@ func (s *Scheduler) reloadLocked(cfg AppConfig) error {
 		s.generateEntryID = 0
 	}
 
-	id, err := s.cron.AddFunc(cfg.CronChannelFetch, func() {
+	id, err := s.cron.AddFunc(cfg.Schedule.ChannelFetch, func() {
 		if err := s.FetchChannels(); err != nil {
 			log.Printf("cron channel fetch failed: %v", err)
 		}
 	})
 	if err != nil {
-		return fmt.Errorf("cron_channel_fetch: %w", err)
+		return fmt.Errorf("schedule.channel_fetch: %w", err)
 	}
 	s.fetchEntryID = id
 
-	id, err = s.cron.AddFunc(cfg.CronGenerateXMLTV, func() {
+	id, err = s.cron.AddFunc(cfg.Schedule.XMLTVGenerate, func() {
 		if err := s.GenerateXMLTV(); err != nil {
 			log.Printf("cron generate xmltv failed: %v", err)
 		}
 	})
 	if err != nil {
-		return fmt.Errorf("cron_generate_xmltv: %w", err)
+		return fmt.Errorf("schedule.xmltv_generate: %w", err)
 	}
 	s.generateEntryID = id
 	return nil
@@ -233,14 +174,25 @@ func cloneSock(s *SocketSendResult) *SocketSendResult {
 	return &cp
 }
 
+func (s *Scheduler) logf(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	log.Println(msg)
+	if s.logs != nil {
+		s.logs.Append(msg)
+	}
+}
+
 func (s *Scheduler) FetchChannels() error {
 	if !s.tryBegin(StateFetchingChannels) {
 		return fmt.Errorf("another job is already running")
 	}
 	started := time.Now()
-	s.logs.Append(fmt.Sprintf("=== 채널 목록 갱신 시작 (%s) ===", started.Format(time.RFC3339)))
+	s.logf("=== 채널 목록 갱신 시작 (%s) ===", started.In(epg.KST).Format(time.RFC3339))
 
-	err := s.runner.UpdateChannels()
+	cfg := s.cm.Get()
+	paths := s.cm.Paths()
+	_, err := s.engine.UpdateChannels(s.ctx, paths.ChannelsCachePath, cfg.EPG.HTTPProxy, cfg.EPG.Parallel, s.logf)
+
 	result := &JobResult{
 		Type:       JobFetchChannels,
 		StartedAt:  started,
@@ -250,9 +202,9 @@ func (s *Scheduler) FetchChannels() error {
 	}
 	if err != nil {
 		result.Error = err.Error()
-		s.logs.Append(fmt.Sprintf("[ERROR] 채널 목록 갱신 실패: %v", err))
+		s.logf("[ERROR] 채널 목록 갱신 실패: %v", err)
 	} else {
-		s.logs.Append("채널 목록 갱신 완료")
+		s.logf("채널 목록 갱신 완료 (%.1fs)", time.Since(started).Seconds())
 	}
 	s.finish(result)
 	return err
@@ -263,26 +215,48 @@ func (s *Scheduler) GenerateXMLTV() error {
 		return fmt.Errorf("another job is already running")
 	}
 	started := time.Now()
-	s.logs.Append(fmt.Sprintf("=== XMLTV 생성 시작 (%s) ===", started.Format(time.RFC3339)))
+	s.logf("=== XMLTV 생성 시작 (%s) ===", started.In(epg.KST).Format(time.RFC3339))
 
 	cfg := s.cm.Get()
-	total, _ := countSelected(cfg)
+	paths := s.cm.Paths()
+	total, _ := cfg.CountSelected()
+
 	var err error
 	if total == 0 {
 		err = fmt.Errorf("선택된 채널이 없습니다")
-		s.logs.Append("[ERROR] " + err.Error())
+		s.logf("[ERROR] %v", err)
 	} else {
-		err = s.runner.MakeXMLTV(cfg)
+		var db epg.ChannelDB
+		db, err = epg.LoadChannelDB(paths.ChannelsCachePath)
 		if err != nil {
-			s.logs.Append(fmt.Sprintf("[ERROR] XMLTV 생성 실패: %v", err))
+			s.logf("WARN 채널 DB 캐시를 읽을 수 없습니다 (%v); 설정의 채널 정보로 진행합니다", err)
+			db = make(epg.ChannelDB)
+		}
+
+		var channels []*epg.Channel
+		channels, err = s.engine.FetchPrograms(s.ctx, cfg.ToFetchRequest(), db, s.logf)
+		if err != nil {
+			s.logf("[ERROR] 편성표 수집 실패: %v", err)
 		} else {
-			s.logs.Append("XMLTV 생성 완료")
-			if cfg.SendToSocket {
-				if sendErr := s.sendToSocket(); sendErr != nil {
-					s.logs.Append(fmt.Sprintf("[ERROR] 소켓 전송 실패: %v", sendErr))
-					// Do not fail the whole job solely on socket send; record separately.
-				} else {
-					s.logs.Append("소켓 전송 완료")
+			opts := xmltv.Options{
+				GeneratorName:  "ko-epggrab",
+				AddEpisodeNum:  cfg.EPG.Title.AddEpisodeNum,
+				AddRebroadcast: cfg.EPG.Title.AddRebroadcast,
+				AddDescription: cfg.EPG.XMLTV.AddDescription,
+				AddChannelIcon: cfg.EPG.XMLTV.AddChannelIcon,
+				UseXMLTVNS:     cfg.EPG.XMLTV.UseXMLTVNS,
+				Logf:           s.logf,
+			}
+			if err = xmltv.WriteFileAtomic(paths.XMLTVPath, channels, opts); err != nil {
+				s.logf("[ERROR] XMLTV 파일 쓰기 실패: %v", err)
+			} else {
+				s.logf("XMLTV 파일 생성 완료: %s (%.1fs)", paths.XMLTVPath, time.Since(started).Seconds())
+				if cfg.Output.SendToSocket {
+					if sendErr := s.sendToSocket(); sendErr != nil {
+						s.logf("[ERROR] 소켓 전송 실패: %v", sendErr)
+					} else {
+						s.logf("소켓 전송 완료: %s", paths.XMLTVSockPath)
+					}
 				}
 			}
 		}
@@ -329,7 +303,7 @@ func (s *Scheduler) finish(result *JobResult) {
 
 func (s *Scheduler) sendToSocket() error {
 	paths := s.cm.Paths()
-	err := sendXMLTV2Socket(paths.XMLTVSockPath, paths.XMLTVXmlPath)
+	err := socket.SendFile(paths.XMLTVSockPath, paths.XMLTVPath)
 	res := &SocketSendResult{At: time.Now(), Success: err == nil}
 	if err != nil {
 		res.Error = err.Error()
@@ -338,23 +312,4 @@ func (s *Scheduler) sendToSocket() error {
 	s.lastSocketSend = res
 	s.mu.Unlock()
 	return err
-}
-
-func sendXMLTV2Socket(sockPath, xmlPath string) error {
-	conn, err := net.Dial("unix", sockPath)
-	if err != nil {
-		return errors.Wrap(err, "fail to dial unix domain socket")
-	}
-	defer conn.Close()
-
-	f, err := os.Open(xmlPath)
-	if err != nil {
-		return errors.Wrap(err, "fail to open XMLTV file")
-	}
-	defer f.Close()
-
-	if _, err := io.Copy(conn, f); err != nil {
-		return errors.Wrap(err, "fail to send XMLTV file")
-	}
-	return nil
 }
