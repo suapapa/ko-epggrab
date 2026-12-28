@@ -40,6 +40,7 @@ skills-lock.json
 
 # Archify: keep candidate.json (+ optional .html); ignore receipts / review dirs
 site/**/review-*/
+site/**/visual-check/
 site/**/*.finalize.json
 site/**/*.finalize-summary.json
 site/**/*.browser-check.json

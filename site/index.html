@@ -30,7 +30,7 @@
         <li><a href="#pipeline">동작 구조</a></li>
         <li><a href="#features">런타임 제어</a></li>
         <li><a href="#specs">환경 명세</a></li>
-        <li><a href="architecture-ko-epggrab-20261029-212410/ko-epggrab.html">아키텍처 뷰</a></li>
+        <li><a href="architecture-ko-epggrab-pure-go/ko-epggrab.html">아키텍처 뷰</a></li>
       </ul>
       <a class="nav-action" href="https://github.com/suapapa/ko-epggrab" target="_blank" rel="noopener">GitHub 저장소</a>
     </nav>
@@ -50,7 +50,7 @@
           </p>
           <div class="hero-actions" data-load style="--d:340ms">
             <a class="btn-primary" href="#quickstart">도커로 시작하기</a>
-            <a class="btn-surface" href="architecture-ko-epggrab-20261029-212410/ko-epggrab.html">인터랙티브 구조도</a>
+            <a class="btn-surface" href="architecture-ko-epggrab-pure-go/ko-epggrab.html">인터랙티브 구조도</a>
           </div>
           <div class="hero-facts" data-load style="--d:420ms">
             <div class="hero-fact-box">
@@ -319,10 +319,10 @@
           </div>
 
           <figure class="arch-figure" data-reveal style="--delay:220ms">
-            <img src="assets/ko-epggrab.webp" width="1600" height="789" loading="lazy" decoding="async" alt="ko-epggrab 시스템 아키텍처 다이어그램: 브라우저 Web UI, HTTP Server, ConfigManager, Scheduler, Native Go EPG Engine, Tvheadend xmltv.sock 간의 데이터 흐름" />
+            <img src="assets/ko-epggrab.webp" width="1600" height="820" loading="lazy" decoding="async" alt="ko-epggrab Pure Go 시스템 아키텍처 다이어그램: 브라우저 Web UI, HTTP Server, Config Manager, Scheduler, EPG Engine(11 Go Providers), config.yaml, channels.json, xmltv.xml, Tvheadend xmltv.sock 간의 데이터 흐름" />
             <figcaption class="arch-caption">
               <span>ko-epggrab 프로세스 및 볼륨 경계 다이어그램</span>
-              <a href="architecture-ko-epggrab-20261029-212410/ko-epggrab.html">전체화면 인터랙티브 다이어그램 열기</a>
+              <a href="architecture-ko-epggrab-pure-go/ko-epggrab.html">전체화면 인터랙티브 다이어그램 열기</a>
             </figcaption>
           </figure>
         </div>
@@ -693,7 +693,7 @@
       <ul class="footer-links">
         <li><a href="https://github.com/suapapa/ko-epggrab" target="_blank" rel="noopener">GitHub</a></li>
         <li><a href="https://github.com/epg2xml/epg2xml" target="_blank" rel="noopener">epg2xml</a></li>
-        <li><a href="architecture-ko-epggrab-20261029-212410/ko-epggrab.html">시스템 구조도</a></li>
+        <li><a href="architecture-ko-epggrab-pure-go/ko-epggrab.html">시스템 구조도</a></li>
         <li><a href="docker-compose.yml" download>docker-compose.yml</a></li>
       </ul>
       <span class="footer-right">2026 · <a href="https://github.com/suapapa/ko-epggrab/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a></span>
